@@ -1,0 +1,276 @@
+# ==========================================================
+# GROWFINIX INTERNSHIP - TASK 4
+# SQL Database Extraction & Integration
+# ==========================================================
+
+import sqlite3
+import pandas as pd
+
+# ==========================================================
+# 1. Create SQLite Database
+# ==========================================================
+
+connection = sqlite3.connect("growfinix_bookings.db")
+
+cursor = connection.cursor()
+
+print("Database connected successfully!")
+
+# ==========================================================
+# 2. Create Users Table
+# ==========================================================
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY,
+    name TEXT,
+    email TEXT,
+    city TEXT,
+    age INTEGER
+)
+""")
+
+# ==========================================================
+# 3. Create Bookings Table
+# ==========================================================
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS bookings (
+    booking_id INTEGER PRIMARY KEY,
+    user_id INTEGER,
+    destination TEXT,
+    booking_date TEXT,
+    amount REAL,
+    status TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+)
+""")
+
+# ==========================================================
+# 4. Insert User Data
+# ==========================================================
+
+users = [
+    (1, "Rahul", "rahul@gmail.com", "Hyderabad", 24),
+    (2, "Priya", "priya@gmail.com", "Bangalore", 22),
+    (3, "Arjun", "arjun@gmail.com", "Chennai", 25),
+    (4, "Sneha", "sneha@gmail.com", "Hyderabad", 23),
+    (5, "Kiran", "kiran@gmail.com", "Mumbai", 27),
+    (6, "Anjali", "anjali@gmail.com", "Delhi", 26),
+    (7, "Ravi", "ravi@gmail.com", "Bangalore", 29),
+    (8, "Pooja", "pooja@gmail.com", "Hyderabad", 21)
+]
+
+cursor.executemany("""
+INSERT OR IGNORE INTO users
+(user_id, name, email, city, age)
+VALUES (?, ?, ?, ?, ?)
+""", users)
+
+# ==========================================================
+# 5. Insert Booking Data
+# ==========================================================
+
+bookings = [
+    (101, 1, "Goa", "2026-08-01", 15000, "Confirmed"),
+    (102, 2, "Kerala", "2026-08-02", 22000, "Confirmed"),
+    (103, 3, "Manali", "2026-08-03", 28000, "Pending"),
+    (104, 1, "Jaipur", "2026-08-04", 12000, "Confirmed"),
+    (105, 4, "Goa", "2026-08-05", 18000, "Cancelled"),
+    (106, 5, "Kerala", "2026-08-06", 25000, "Confirmed"),
+    (107, 6, "Manali", "2026-08-07", 30000, "Confirmed"),
+    (108, 7, "Goa", "2026-08-08", 16000, "Pending"),
+    (109, 8, "Jaipur", "2026-08-09", 11000, "Confirmed"),
+    (110, 2, "Goa", "2026-08-10", 14000, "Confirmed"),
+    (111, 3, "Kerala", "2026-08-11", 21000, "Confirmed"),
+    (112, 4, "Manali", "2026-08-12", 27000, "Confirmed")
+]
+
+cursor.executemany("""
+INSERT OR IGNORE INTO bookings
+(booking_id, user_id, destination, booking_date, amount, status)
+VALUES (?, ?, ?, ?, ?, ?)
+""", bookings)
+
+connection.commit()
+
+print("Data inserted successfully!")
+
+# ==========================================================
+# 6. Display Users Table
+# ==========================================================
+
+users_df = pd.read_sql_query(
+    "SELECT * FROM users",
+    connection
+)
+
+print("\nUSERS TABLE")
+print(users_df)
+
+# ==========================================================
+# 7. Display Bookings Table
+# ==========================================================
+
+bookings_df = pd.read_sql_query(
+    "SELECT * FROM bookings",
+    connection
+)
+
+print("\nBOOKINGS TABLE")
+print(bookings_df)
+
+# ==========================================================
+# 8. INNER JOIN
+# ==========================================================
+
+query = """
+SELECT
+    u.user_id,
+    u.name,
+    u.email,
+    u.city,
+    b.booking_id,
+    b.destination,
+    b.booking_date,
+    b.amount,
+    b.status
+FROM users u
+INNER JOIN bookings b
+ON u.user_id = b.user_id
+"""
+
+joined_df = pd.read_sql_query(
+    query,
+    connection
+)
+
+print("\nINNER JOIN RESULT")
+print(joined_df)
+
+# ==========================================================
+# 9. Find Confirmed Bookings
+# ==========================================================
+
+confirmed_query = """
+SELECT
+    u.name,
+    u.city,
+    b.destination,
+    b.amount,
+    b.booking_date
+FROM users u
+JOIN bookings b
+ON u.user_id = b.user_id
+WHERE b.status = 'Confirmed'
+"""
+
+confirmed_df = pd.read_sql_query(
+    confirmed_query,
+    connection
+)
+
+print("\nCONFIRMED BOOKINGS")
+print(confirmed_df)
+
+# ==========================================================
+# 10. Total Amount Spent by Each User
+# ==========================================================
+
+spending_query = """
+SELECT
+    u.user_id,
+    u.name,
+    COUNT(b.booking_id) AS total_bookings,
+    SUM(b.amount) AS total_amount
+FROM users u
+JOIN bookings b
+ON u.user_id = b.user_id
+WHERE b.status = 'Confirmed'
+GROUP BY u.user_id, u.name
+ORDER BY total_amount DESC
+"""
+
+spending_df = pd.read_sql_query(
+    spending_query,
+    connection
+)
+
+print("\nUSER SPENDING")
+print(spending_df)
+
+# ==========================================================
+# 11. Destination-wise Booking Analysis
+# ==========================================================
+
+destination_query = """
+SELECT
+    destination,
+    COUNT(*) AS total_bookings,
+    SUM(amount) AS total_revenue
+FROM bookings
+WHERE status = 'Confirmed'
+GROUP BY destination
+ORDER BY total_revenue DESC
+"""
+
+destination_df = pd.read_sql_query(
+    destination_query,
+    connection
+)
+
+print("\nDESTINATION ANALYSIS")
+print(destination_df)
+
+# ==========================================================
+# 12. Users with No Booking - LEFT JOIN
+# ==========================================================
+
+no_booking_query = """
+SELECT
+    u.user_id,
+    u.name,
+    u.city
+FROM users u
+LEFT JOIN bookings b
+ON u.user_id = b.user_id
+WHERE b.booking_id IS NULL
+"""
+
+no_booking_df = pd.read_sql_query(
+    no_booking_query,
+    connection
+)
+
+print("\nUSERS WITHOUT BOOKINGS")
+print(no_booking_df)
+
+# ==========================================================
+# 13. Export JOIN Result to CSV
+# ==========================================================
+
+joined_df.to_csv(
+    "booking_user_details.csv",
+    index=False
+)
+
+spending_df.to_csv(
+    "user_spending.csv",
+    index=False
+)
+
+destination_df.to_csv(
+    "destination_analysis.csv",
+    index=False
+)
+
+print("\nCSV files exported successfully!")
+
+# ==========================================================
+# 14. Close Database
+# ==========================================================
+
+connection.close()
+
+print("\nDatabase connection closed.")
+print("Task 4 completed successfully!")
